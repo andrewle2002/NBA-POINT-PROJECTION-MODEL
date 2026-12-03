@@ -79,10 +79,10 @@ def write_csv(data, path):
             f.write(f"{team}, " + ", ".join(f"{data[team][s]:.2f}" for s in STATS) + "\n")
 
 
-def main():
+def main(out_dir=OUT_DIR):
     all_data = build_data()
     for pos in ["ALL"] + POSITIONS:
-        out = OUT_DIR / f"{pos}.csv"
+        out = Path(out_dir) / f"{pos}.csv"
         write_csv(all_data[pos], out)
         print(f"saved {out} ({len(all_data[pos])} teams)")
 

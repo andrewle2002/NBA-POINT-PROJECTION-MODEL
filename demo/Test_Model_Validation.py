@@ -1,11 +1,12 @@
-"""Test the NBA points projection model against actual game results using season averages.
+"""Validate NBA points projections using cached game logs and current NBA positions.
 
 Tests the top 150 players with most games started over the past 2 seasons.
 Compares model's over/under predictions to:
   1. Season-average baseline at the time of the game
   2. Actual game results
 
-Optimization: Uses cached CSV files from player_logs directory instead of re-fetching from API.
+Player game logs are loaded from cache; current positions are fetched from the NBA API.
+For hybrid positions, all underlying matchup positions are averaged equally.
 """
 
 from pathlib import Path
@@ -24,6 +25,7 @@ from Point_Projection import (
     get_player_data, project_player, _parse_date, _season_labels, _season_logs,
     FEATURE_COLUMNS, PLAYER_COLUMNS
 )
+from player_positions import find_player_id, fetch_player_position, matchup_position
 
 
 DEMO_DIR = Path(__file__).resolve().parent
@@ -110,7 +112,7 @@ def calculate_season_average_at_date_from_data(player_data, game_date):
         return None
 
 
-def test_player_validation(player_name, cached_data, test_games=20):
+def test_player_validation(player_name, cached_data, position, test_games=20):
     """Test a player's model predictions against actual results using cached data."""
     try:
         if cached_data is None or cached_data.empty:
@@ -127,13 +129,6 @@ def test_player_validation(player_name, cached_data, test_games=20):
             return None
         
         player_data = player_data.head(test_games)
-        
-        # Get player position from first row or infer
-        position = "PG"  # Default
-        if "POS" in player_data.columns:
-            pos = player_data["POS"].iloc[0]
-            if isinstance(pos, str):
-                position = pos.strip()
         
         results = []
         correct_over_under = 0
@@ -226,7 +221,7 @@ def main():
     if not top_players_dict:
         print("No players found in cache!")
         return
-    
+
     all_results = []
     success_count = 0
     top_players_list = list(top_players_dict.items())
@@ -243,7 +238,18 @@ def main():
             print("✗ Failed to load cache")
             continue
         
-        player_result = test_player_validation(player_name, cached_data, test_games=20)
+        try:
+            player_id = find_player_id(player_name)
+            nba_position = fetch_player_position(player_id)
+            position = matchup_position(nba_position)
+            time.sleep(0.6)
+        except (ValueError, requests.RequestException) as exc:
+            print(f"✗ Skipped (NBA position lookup failed: {exc})")
+            continue
+
+        player_result = test_player_validation(
+            player_name, cached_data, position, test_games=20
+        )
         
         if player_result:
             all_results.append(player_result)

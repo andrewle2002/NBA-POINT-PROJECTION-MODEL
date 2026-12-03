@@ -134,7 +134,23 @@ def get_player_data(name, date, n_games=50):
 
 
 def get_defensive_matchup(position):
-    """Load average points and three-pointers allowed by team and position."""
+    """Average each underlying positional matchup for broad or hybrid positions."""
+    position = str(position).strip().upper()
+    broad_positions = {"G": ("PG", "SG"), "F": ("SF", "PF"), "C": ("C",)}
+    parts = position.split("-")
+    if position in ("G", "F") or len(parts) > 1:
+        if any(part not in broad_positions for part in parts) or len(set(parts)) != len(parts):
+            raise ValueError(f"Unsupported matchup position: {position!r}.")
+        positions = [pos for part in parts for pos in broad_positions[part]]
+        matchups = [get_defensive_matchup(pos) for pos in positions]
+        if any(data.keys() != matchups[0].keys() for data in matchups[1:]):
+            raise ValueError(f"Matchup team lists differ for position {position}.")
+        return {
+            team: {stat: sum(data[team][stat] for data in matchups) / len(matchups)
+                   for stat in ("pts", "3pm")}
+            for team in matchups[0]
+        }
+
     path = MATCHUP_DIR / f"{str(position).strip().lower()}.csv"
     if not path.is_file():
         raise ValueError(f"No matchup data found for position {position!r}.")
@@ -243,7 +259,7 @@ def main():
         print("Date required.")
         return
 
-    position = input("Enter position (PG, SG, SF, PF, C, or ALL): ").strip().upper()
+    position = input("Enter position (G, F, C, G-F, F-C, PG, SG, SF, PF, or ALL): ").strip().upper()
     if not position:
         print("Position required.")
         return
